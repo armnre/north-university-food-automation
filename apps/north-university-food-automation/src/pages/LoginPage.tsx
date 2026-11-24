@@ -54,8 +54,8 @@ function StudentForm() {
 
 type LoginMode = 'admin' | 'Staff' | 'Faculty';
 const MODE_TEXT: Record<LoginMode, { user: string; pass: string; btn: string; userMode: 'numeric' | 'text' }> = {
-  Staff: { user: 'شماره پرسنلی', pass: 'کد ملی', btn: 'ورود کارکنان', userMode: 'text' },
-  Faculty: { user: 'شماره کارگزینی', pass: 'کد ملی', btn: 'ورود اعضای هیئت علمی', userMode: 'text' },
+  Staff: { user: 'شماره پرسنلی', pass: 'کد ملی یا رمز عبور', btn: 'ورود کارکنان', userMode: 'text' },
+  Faculty: { user: 'شماره کارگزینی', pass: 'کد ملی یا رمز عبور', btn: 'ورود اعضای هیئت علمی', userMode: 'text' },
   admin: { user: 'نام کاربری', pass: 'رمز عبور', btn: 'ورود به پنل مدیریت', userMode: 'text' },
 };
 
@@ -71,7 +71,6 @@ function StaffForm({ mode }: { mode: LoginMode }) {
   const adminUser = mode === 'Staff' && /[a-zA-Z]/.test(u);
   const t = adminUser ? { ...MODE_TEXT.admin, user: MODE_TEXT.Staff.user + ' / نام کاربری', btn: 'ورود' } : MODE_TEXT[mode];
   const isEmp = mode !== 'admin' && !adminUser;
-  const nidErr = isEmp && p && p.replace(/\D/g, '').length !== 10 && !/[۰-۹]/.test(p) ? 'کد ملی ۱۰ رقم است' : undefined;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setErr('');
@@ -87,7 +86,7 @@ function StaffForm({ mode }: { mode: LoginMode }) {
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
       <Field id={`u-${mode}`} label={t.user} dir="ltr" inputMode={t.userMode} autoComplete="username" value={u} onChange={(e) => setU(e.target.value)} />
-      <Field id={`p-${mode}`} label={t.pass} dir="ltr" type="password" inputMode={isEmp ? 'numeric' : undefined} maxLength={isEmp ? 10 : undefined} autoComplete={isEmp ? 'off' : 'current-password'} value={p} onChange={(e) => setP(e.target.value)} error={nidErr} />
+      <Field id={`p-${mode}`} label={t.pass} dir="ltr" type="password" autoComplete={isEmp ? 'off' : 'current-password'} value={p} onChange={(e) => setP(e.target.value)} />
       {captcha && <CaptchaBox captcha={captcha} answer={ans} onAnswer={setAns} />}
       <ErrorNote message={err} onClose={() => setErr('')} />
       <Button type="submit" className="h-12 w-full text-base font-bold" disabled={!u || !p || (!!captcha && !ans) || busy}>{busy && <Loader2 className="ms-2 h-4 w-4 animate-spin" />}{t.btn}</Button>

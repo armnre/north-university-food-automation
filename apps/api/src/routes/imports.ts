@@ -3,6 +3,8 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '../db/client.js';
 import type { Env } from '../env.js';
+import { isValidNationalId, nationalIdLast4, normalizeDigits, normalizeNationalId } from '@food/shared';
+import { hmac } from '../lib/crypto.js';
 import { requirePrincipal } from '../lib/auth.js';
 import { iso } from '../lib/customer.js';
 import { fail } from '../lib/errors.js';
@@ -12,6 +14,43 @@ import { revokeAllForSubject } from '../services/sessions.js';
 
 export function importRoutes(app: FastifyInstance, db: Db, env: Env) {
   const acc = { config: { access: 'importsManage' as const } };
+
+  // Manual single-student creation (same storage rules as the Excel import).
+  app.post('/api/v1/admin/students', { config: { access: 'studentsWrite' as const } }, async (req) => {
+    const p = requirePrincipal(req);
+    const opt = z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().trim().max(100).optional());
+    const b = z
+      .object({
+        studentNumber: z.string().trim().min(1).max(30),
+        nationalId: z.string().trim().min(8).max(12),
+        firstName: z.string().trim().min(1).max(80),
+        lastName: z.string().trim().min(1).max(80),
+        faculty: opt,
+        major: opt,
+        degree: opt,
+        entryYear: z.preprocess((v) => (v === '' || v == null ? undefined : Number(normalizeDigits(String(v)))), z.number().int().min(1300).max(2100).optional()),
+        mobile: opt,
+      })
+      .parse(req.body);
+    const sn = normalizeDigits(b.studentNumber);
+    if (!/^\d+$/.test(sn)) fail('BAD_REQUEST', 'شماره دانشجویی فقط باید شامل رقم باشد.');
+    const nid = normalizeNationalId(b.nationalId);
+    if (!isValidNationalId(nid)) fail('BAD_REQUEST', 'کد ملی نامعتبر است.');
+    const nidHash = hmac(env.NATIONAL_ID_PEPPER, `nid:${nid}`);
+    return db.transaction(async (tx) => {
+      const dup = await tx.execute<{ student_number: string; national_id_hash: string }>(
+        sql`SELECT student_number, national_id_hash FROM students WHERE student_number=${sn} OR national_id_hash=${nidHash}`,
+      );
+      if (dup.rows.some((r) => r.student_number === sn)) fail('CONFLICT', 'دانشجویی با این شماره دانشجویی قبلاً ثبت شده است.');
+      if (dup.rows[0]) fail('CONFLICT', 'دانشجویی با این کد ملی قبلاً ثبت شده است.');
+      const s = await tx.execute<{ id: string }>(sql`INSERT INTO students (student_number, national_id_hash, national_id_last4, first_name, last_name, faculty, major, degree, entry_year, mobile)
+        VALUES (${sn}, ${nidHash}, ${nationalIdLast4(nid)}, ${b.firstName}, ${b.lastName}, ${b.faculty ?? null}, ${b.major ?? null}, ${b.degree ?? null}, ${b.entryYear ?? null}, ${b.mobile ? normalizeDigits(b.mobile) : null}) RETURNING id`);
+      const id = s.rows[0]!.id;
+      await tx.execute(sql`INSERT INTO accounts (kind, student_id) VALUES ('Customer', ${id})`);
+      await audit(tx, { actor: p.actor, action: 'student.create', entityType: 'Student', entityId: id, data: { studentNumber: sn }, requestId: req.id });
+      return { id };
+    });
+  });
 
   app.post('/api/v1/imports/preview', acc, async (req) => {
     const p = requirePrincipal(req);

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { tehranDate } from '@food/shared';
+import { tehranDate, tehranWallToUtc } from '@food/shared';
 import type { Db, Tx } from '../db/client.js';
 import type { Principal } from '../lib/auth.js';
 import { sha256 } from '../lib/crypto.js';
@@ -7,7 +7,7 @@ import { toDate } from '../lib/customer.js';
 import { audit } from './audit.js';
 import { getSettings, num } from './settings.js';
 
-export type ScanState = 'ready' | 'delivered' | 'already' | 'cancelled' | 'invalid' | 'wrongCafeteria' | 'wrongDay' | 'expired' | 'outOfWindow';
+export type ScanState = 'ready' | 'delivered' | 'already' | 'cancelled' | 'invalid' | 'wrongCafeteria' | 'wrongDay' | 'expired' | 'outOfWindow' | 'afterCutoff';
 const OUTCOME: Partial<Record<ScanState, string>> = {
   already: 'AlreadyDelivered',
   cancelled: 'Cancelled',
@@ -16,7 +16,11 @@ const OUTCOME: Partial<Record<ScanState, string>> = {
   wrongDay: 'OutOfWindow',
   expired: 'OutOfWindow',
   outOfWindow: 'OutOfWindow',
+  afterCutoff: 'OutOfWindow',
 };
+
+/** Food is handed out only until this Tehran wall-clock time on the service day (setting `delivery_cutoff_time`, default 14:00). */
+const DEFAULT_DELIVERY_CUTOFF = '14:00';
 
 /** Accepts the opaque QR token, or the 8-char manual code with/without `R-` prefix (case-insensitive). */
 export function normalizeScan(raw: string): { kind: 'token'; value: string } | { kind: 'code'; value: string } | null {
@@ -76,6 +80,7 @@ export async function inspect(db: Db | Tx, p: Principal, raw: string, now = new 
   else if (p.role === 'Operator' && p.cafeteriaId && row.cafeteria_id !== p.cafeteriaId) state = 'wrongCafeteria';
   else if (row.service_date < today) state = 'expired';
   else if (row.service_date > today) state = 'wrongDay';
+  else if (now.getTime() >= tehranWallToUtc(today, /^\d{1,2}:\d{2}/.test(String(settings['delivery_cutoff_time'] ?? '')) ? String(settings['delivery_cutoff_time']) : DEFAULT_DELIVERY_CUTOFF).getTime()) state = 'afterCutoff';
   else {
     const open = toDate(row.meal_starts_at).getTime() - num(settings, 'scan_window_before_minutes') * 60_000;
     const close = toDate(row.meal_ends_at).getTime() + num(settings, 'scan_window_after_minutes') * 60_000;

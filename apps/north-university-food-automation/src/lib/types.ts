@@ -29,4 +29,4 @@ export type AdminReservation = {
   cafeteriaName: string; cafeteriaId: string; cancelDeadline: string | null; studentId: string; studentNumber: string; studentName: string; deliveredAt: string | null;
 };
 export type ScanInfo = { reservationId: string; code: string; studentNumber: string; studentName: string; foodName: string; mealType: string; serviceDate: string };
-export type ScanResult = { state: 'ready' | 'delivered' | 'already' | 'cancelled' | 'invalid' | 'wrongCafeteria' | 'wrongDay' | 'expired' | 'network'; info: ScanInfo | null };
+export type ScanResult = { state: 'ready' | 'delivered' | 'already' | 'cancelled' | 'invalid' | 'wrongCafeteria' | 'wrongDay' | 'expired' | 'outOfWindow' | 'afterCutoff' | 'network'; info: ScanInfo | null };

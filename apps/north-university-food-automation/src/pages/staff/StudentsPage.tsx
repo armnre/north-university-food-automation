@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useDebounce } from 'use-debounce';
-import { Search, Loader2, Download, ArrowUpDown, X, FileText } from 'lucide-react';
+import { Search, Loader2, Download, ArrowUpDown, X, FileText, UserPlus } from 'lucide-react';
+import StudentDialog from '../../components/StudentDialog';
 import { toast } from 'sonner';
 import { adminStudents, adminStudentStatus } from '../../lib/api';
 import { Button } from '@project/components/ui/button';
@@ -50,6 +51,7 @@ export default function StudentsPage() {
   const [reportId, setReportId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const setFilter = (k: keyof Filters, v?: string) => { setF({ ...f, [k]: v }); setPage(0); };
   const toggleSort = (key: SortKey) => setSort((s) => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' }));
   const nextStatus = target?.status === 'Active' ? 'Inactive' : 'Active';
@@ -76,7 +78,8 @@ export default function StudentsPage() {
   return (
     <>
       <PageHeader title="مدیریت دانشجویان" subtitle={data ? `${faNum(data.total)} دانشجو در این دسته` : undefined}
-        actions={<Button variant="outline" size="sm" onClick={exportAll} disabled={exporting || !data?.total}>{exporting ? <Loader2 className="ms-1 h-4 w-4 animate-spin" /> : <Download className="ms-1 h-4 w-4" />}خروجی فهرست</Button>} />
+        actions={<div className="flex gap-2">{canEdit && <Button size="sm" onClick={() => setAdding(true)}><UserPlus className="ms-1 h-4 w-4" />افزودن دانشجو</Button>}<Button variant="outline" size="sm" onClick={exportAll} disabled={exporting || !data?.total}>{exporting ? <Loader2 className="ms-1 h-4 w-4 animate-spin" /> : <Download className="ms-1 h-4 w-4" />}خروجی فهرست</Button></div>} />
+      {adding && <StudentDialog onClose={() => setAdding(false)} onSaved={reload} />}
 
       <div className="mb-3 flex flex-wrap gap-2">
         {[{ v: undefined, label: 'همه' }, ...['Active', 'Inactive', 'Removed'].map((v) => ({ v, label: STUDENT_STATUS[v].label }))].map((s) => {

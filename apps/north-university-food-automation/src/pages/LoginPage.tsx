@@ -54,8 +54,8 @@ function StudentForm() {
 
 type LoginMode = 'admin' | 'Staff' | 'Faculty';
 const MODE_TEXT: Record<LoginMode, { user: string; pass: string; btn: string; userMode: 'numeric' | 'text' }> = {
-  Staff: { user: 'شماره پرسنلی', pass: 'کد ملی', btn: 'ورود کارکنان', userMode: 'numeric' },
-  Faculty: { user: 'شماره کارگزینی', pass: 'کد ملی', btn: 'ورود اعضای هیئت علمی', userMode: 'numeric' },
+  Staff: { user: 'شماره پرسنلی', pass: 'کد ملی', btn: 'ورود کارکنان', userMode: 'text' },
+  Faculty: { user: 'شماره کارگزینی', pass: 'کد ملی', btn: 'ورود اعضای هیئت علمی', userMode: 'text' },
   admin: { user: 'نام کاربری', pass: 'رمز عبور', btn: 'ورود به پنل مدیریت', userMode: 'text' },
 };
 

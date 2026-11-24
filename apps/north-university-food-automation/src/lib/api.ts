@@ -72,6 +72,7 @@ export const authLogoutAll = ep('POST', '/auth/logout-all');
 // admin
 export const adminDashboard = ep('GET', '/admin/dashboard');
 export const adminStudents = ep('GET', '/admin/students');
+export const adminStudentCreate = ep('POST', '/admin/students');
 export const adminStudentReport = (i: In) => request('GET', '/admin/students/:studentId/report', i);
 export const adminStudentStatus = (i: In) => request('PATCH', '/admin/students/:studentId/status', i);
 export const auditList = ep('GET', '/audit');

@@ -63,7 +63,7 @@
     "@tiptap/react": "^3.19.0",
     "@tiptap/starter-kit": "^3.19.0",
     "@types/qrcode": "^1.5.6",
-    "archiver": "^7.0.1",
+    "archiver": "^8.0.0",
     "async-mutex": "^0.5.0",
     "barcode-detector": "^2.2.10",
     "body-parser": "^1.20.3",

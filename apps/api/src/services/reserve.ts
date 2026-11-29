@@ -54,10 +54,12 @@ export async function reserveInTx(
   }>(sql`
     SELECT id, status, service_date, reserve_opens_at, reserve_deadline, meal_starts_at, capacity, reserved_count, cafeteria_id FROM meal_offerings WHERE id = ${offeringId} FOR UPDATE`);
   const o = off.rows[0];
-  if (!o || o.status !== 'Published') fail('NOT_FOUND', 'این وعده برای رزرو در دسترس نیست.');
+  // A seat paid for at the gateway was held at checkout start, so a SoldOut flag set meanwhile doesn't void it.
+  const paid = !!opts.paymentId;
+  if (!o || !(o.status === 'Published' || (paid && o.status === 'SoldOut'))) fail('NOT_FOUND', 'این وعده برای رزرو در دسترس نیست.');
   if (o.service_date < tehranDate(now) || toDate(o.meal_starts_at) <= now) fail('BAD_REQUEST', 'زمان این وعده گذشته است.');
   if (o.reserve_opens_at && toDate(o.reserve_opens_at) > now) fail('BAD_REQUEST', 'رزرو این وعده هنوز باز نشده است.');
-  if (toDate(o.reserve_deadline) <= now) fail('BAD_REQUEST', 'مهلت رزرو این وعده به پایان رسیده است.');
+  if (!paid && toDate(o.reserve_deadline) <= now) fail('BAD_REQUEST', 'مهلت رزرو این وعده به پایان رسیده است.');
 
   const pr = await tx.execute<{ price_rial: bigint }>(
     sql`SELECT price_rial FROM offering_prices WHERE offering_id = ${offeringId} AND customer_group = ${c.group}`,

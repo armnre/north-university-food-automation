@@ -7,6 +7,9 @@ import { postLedger, systemAccountId } from './ledger.js';
 import { reserveInTx, type Customer } from './reserve.js';
 import { bool, getSettings, num } from './settings.js';
 
+/** Minutes a started gateway payment holds its seats. */
+export const HOLD_MIN = 15;
+
 type Item = { offeringId: string; priceRial: string };
 export type ItemResult = { offeringId: string; ok: boolean; code?: string; error?: string };
 
@@ -19,6 +22,15 @@ export async function priceCart(db: Db, c: Customer, offeringIds: string[]) {
   if (r.rows.length !== ids.length || r.rows.some((x) => x.price_rial == null || x.status !== 'Published' || new Date(x.reserve_deadline) <= new Date())) {
     fail('BAD_REQUEST', 'برخی از غذاهای سبد دیگر در دسترس نیستند. سبد را بررسی کنید.');
   }
+  // Capacity check that also counts seats held by other customers' in-flight gateway payments (15 min hold),
+  // so nobody pays for a meal whose capacity is already gone.
+  const cap = await db.execute<{ id: string; free: number }>(sql`
+    SELECT o.id, (o.capacity - o.reserved_count - (
+      SELECT count(*) FROM payments p, jsonb_array_elements(p.items->'list') it
+      WHERE p.status='Pending' AND p.account_id <> ${c.accountId} AND p.created_at > now() - make_interval(mins => ${HOLD_MIN})
+        AND it->>'offeringId' = o.id::text))::int AS free
+    FROM meal_offerings o WHERE o.id = ANY(${`{${ids.join(',')}}`}::uuid[])`);
+  if (cap.rows.some((x) => Number(x.free) <= 0)) fail('CONFLICT', 'ظرفیت یکی از غذاهای سبد تکمیل شده است. آن را از سبد حذف کنید.');
   const items: Item[] = r.rows.map((x) => ({ offeringId: x.id, priceRial: x.price_rial!.toString() }));
   const total = items.reduce((s, i) => s + BigInt(i.priceRial), 0n);
   const min = BigInt(num(await getSettings(db), 'min_gateway_payable_rial'));
@@ -156,7 +168,7 @@ export async function settlePayment(db: Db, gw: PaymentGateway, paymentId: strin
   const failed = results.filter((r) => !r.ok).length;
   if (failed)
     await db.execute(
-      sql`INSERT INTO notifications (account_id, title, body, kind) VALUES (${(customer as unknown as Customer).accountId}, 'رزرو ناقص', ${`${failed} قلم از سبد شما رزرو نشد و مبلغ آن توسط امور مالی تغذیه به شما بازگردانده می‌شود.`}, 'refund')`,
+      sql`INSERT INTO notifications (account_id, title, body, kind) VALUES (${(customer as unknown as Customer).accountId}, 'رزرو ناقص', ${`${failed} قلم از سبد شما به‌دلیل خطای سامانه رزرو نشد. مبلغ پرداختی آن قلم ثبت شده است؛ برای پیگیری با امور مالی تغذیه تماس بگیرید.`}, 'refund')`,
     );
   return { status: 'Paid', results };
 }

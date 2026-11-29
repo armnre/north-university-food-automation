@@ -51,7 +51,7 @@ export function meRoutes(app: FastifyInstance, db: Db) {
         cafeteriaName: o.cafeteria_name,
         priceRial: n(o.price_rial as bigint),
         capacity: o.capacity,
-        remaining: Math.max(0, Number(o.remaining)),
+        remaining: o.status === 'SoldOut' ? 0 : Math.max(0, Number(o.remaining)),
         notes: '',
         reserveDeadline: iso(o.reserve_deadline as Date),
         cancelDeadline: iso(o.cancel_deadline as Date),

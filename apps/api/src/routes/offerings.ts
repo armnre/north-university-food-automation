@@ -115,7 +115,10 @@ export async function saveOffering(tx: Tx, actor: string, b: SaveOffering) {
   return id!;
 }
 
-/** Bulk-cancels every Reserved reservation of an offering in batches of 100, refunding each. */
+/**
+ * SoldOut = stop new sales only; existing reservations stay valid (reservations are final, no refund).
+ * Cancelled = the kitchen cancels the whole meal; its reservations are cancelled in batches of 100.
+ */
 async function closeOffering(db: Db, actor: string, offeringId: string, mode: 'SoldOut' | 'Cancelled', reason: string) {
   let count = 0;
   let total = 0n;
@@ -132,6 +135,7 @@ async function closeOffering(db: Db, actor: string, offeringId: string, mode: 'S
       data: { reason },
     });
   });
+  if (mode === 'SoldOut') return { cancelled: 0, refundedRial: 0 };
   for (;;) {
     const batch = await db.execute<{ id: string }>(
       sql`SELECT id FROM reservations WHERE offering_id=${offeringId} AND status='Reserved' ORDER BY created_at LIMIT 100`,
@@ -139,11 +143,11 @@ async function closeOffering(db: Db, actor: string, offeringId: string, mode: 'S
     if (batch.rows.length === 0) break;
     await db.transaction(async (tx) => {
       for (const row of batch.rows) {
-        const out = await cancelReservationInTx(tx, row.id, actor, reason, mode === 'SoldOut' ? 'SoldOutRefund' : 'MealCancelledRefund');
+        const out = await cancelReservationInTx(tx, row.id, actor, reason, 'MealCancelledRefund');
         count++;
         total += out.refund;
         await tx.execute(
-          sql`INSERT INTO notifications (account_id, title, body, kind) VALUES (${out.accountId}, ${mode === 'SoldOut' ? 'اتمام غذا' : 'لغو وعده'}, ${`${reason} — مبلغ ${out.refund.toString()} ریال توسط امور مالی تغذیه به شما بازگردانده می‌شود.`}, 'refund')`,
+          sql`INSERT INTO notifications (account_id, title, body, kind) VALUES (${out.accountId}, 'لغو وعده', ${`${reason} — مبلغ ${out.refund.toString()} ریال توسط امور مالی تغذیه به شما بازگردانده می‌شود.`}, 'refund')`,
         );
       }
     });

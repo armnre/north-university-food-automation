@@ -127,7 +127,7 @@ describe('cancellation & sold-out', () => {
     await ledgerInvariants();
   });
 
-  it('"sold out" bulk-refunds all reservations with typed confirmation', async () => {
+  it('"sold out" stops new sales but keeps paid reservations (no refund)', async () => {
     const off = await makeOffering(t.db, { capacity: 150, student: 5_000 });
     const studs = await Promise.all(Array.from({ length: 120 }, () => makeStudent(t.db)));
     for (const [i, s] of studs.entries()) {
@@ -139,8 +139,12 @@ describe('cancellation & sold-out', () => {
     await c.req('POST', '/api/v1/auth/staff/login', { username: nm.username, password: STAFF_PASSWORD });
     expect((await c.req('POST', `/api/v1/offerings/${off}/sold-out`, { reason: 'غذا تمام شد', confirm: 'no' })).status).toBe(400);
     const r = await c.req('POST', `/api/v1/offerings/${off}/sold-out`, { reason: 'غذا تمام شد', confirm: 'تایید' });
-    expect(r.body).toEqual({ cancelled: 120, refundedRial: 600_000 });
-    expect((await t.db.execute<{ reserved_count: number }>(sql`SELECT reserved_count FROM meal_offerings WHERE id=${off}`)).rows[0]!.reserved_count).toBe(0);
+    expect(r.body).toEqual({ cancelled: 0, refundedRial: 0 });
+    expect((await t.db.execute<{ reserved_count: number }>(sql`SELECT reserved_count FROM meal_offerings WHERE id=${off}`)).rows[0]!.reserved_count).toBe(120);
+    expect((await t.db.execute(sql`SELECT 1 FROM reservations WHERE offering_id=${off} AND status='Reserved'`)).rows.length).toBe(120);
+    const late = await makeStudent(t.db);
+    await credit(t.db, late.account.id, 5_000n);
+    await expect(reserve(t.db, { accountId: late.account.id, group: 'Student', actor: 't' }, off, `so-late-${off}`)).rejects.toThrow();
     await ledgerInvariants();
   });
 });

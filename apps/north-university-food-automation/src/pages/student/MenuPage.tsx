@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Clock, MapPin, Plus, ShoppingBag, Users } from 'lucide-react';
+import { Check, Clock, MapPin, Plus, Users } from 'lucide-react';
 import { studentMenu } from '../../lib/api';
 import { Button } from '@project/components/ui/button';
 import { cn } from '@project/components/lib/utils';
 import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui-kit';
 import CheckoutSheet from '../../components/Checkout';
+import { CartBar, CartPanel } from '../../components/CartSummary';
 import { MEALS, addDays, faDateTime, faNum, faShort, faWeekday, rial, tehranToday } from '../../lib/format';
 import { useLoad } from '../../lib/useLoad';
 import type { MenuOffering } from '../../lib/types';
@@ -26,6 +26,7 @@ export default function MenuPage() {
   const total = cart.reduce((s, o) => s + o.priceRial, 0);
   const toggle = (o: MenuOffering) => setCart((c) => c.some((x) => x.id === o.id) ? c.filter((x) => x.id !== o.id)
     : [...c, o]);
+  const remove = (id: string) => setCart((c) => c.filter((x) => x.id !== id));
 
   return (
     <>
@@ -54,27 +55,20 @@ export default function MenuPage() {
           ))}
         </div>
       </div>
-      {loading ? <LoadingBlock /> : error ? <ErrorState message={error} onRetry={reload} /> : list.length === 0 ? (
-        <EmptyState title="غذایی برای این روز تعریف نشده" text="روز یا وعده‌ی دیگری را انتخاب کنید." />
-      ) : (
-        <div className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {list.map((o) => <OfferingCard key={o.id} o={o} inCart={cart.some((x) => x.id === o.id)} onToggle={() => toggle(o)} />)}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className={cn(cart.length > 0 && 'pb-20 lg:pb-0')}>
+          {loading ? <LoadingBlock /> : error ? <ErrorState message={error} onRetry={reload} /> : list.length === 0 ? (
+            <EmptyState title="غذایی برای این روز تعریف نشده" text="روز یا وعده‌ی دیگری را انتخاب کنید." />
+          ) : (
+            <div className="stagger grid gap-3 md:grid-cols-2">
+              {list.map((o) => <OfferingCard key={o.id} o={o} inCart={cart.some((x) => x.id === o.id)} onToggle={() => toggle(o)} />)}
+            </div>
+          )}
         </div>
-      )}
-      <AnimatePresence>
-        {cart.length > 0 && (
-          <motion.div initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }} transition={{ type: 'spring', stiffness: 400, damping: 34 }}
-            className="fixed inset-x-3 bottom-[5.6rem] z-30 lg:bottom-6 lg:left-6 lg:right-auto lg:w-96">
-            <button onClick={() => setCheckout(true)} className="hero-surface flex w-full items-center gap-3 rounded-2xl p-3 text-right text-white shadow-[var(--shadow-xl)] active:scale-[0.98]">
-              <span className="relative grid h-11 w-11 place-items-center rounded-xl bg-white/15"><ShoppingBag className="h-5 w-5" />
-                <span className="absolute -left-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-[hsl(var(--sidebar-primary))] px-1 text-[11px] font-bold text-[hsl(var(--sidebar-primary-foreground))]">{faNum(cart.length)}</span></span>
-              <span className="flex-1"><span className="block text-xs text-white/70">جمع فاکتور</span><span className="num font-extrabold">{rial(total)}</span></span>
-              <span className="rounded-xl bg-[hsl(var(--sidebar-primary))] px-4 py-2.5 text-sm font-bold text-[hsl(var(--sidebar-primary-foreground))]">پرداخت</span>
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <CheckoutSheet open={checkout} onOpenChange={setCheckout} cart={cart} onRemove={(id) => setCart((c) => c.filter((x) => x.id !== id))} onPaid={() => { setCart([]); reload(); }} />
+        <CartPanel cart={cart} total={total} onRemove={remove} onCheckout={() => setCheckout(true)} />
+      </div>
+      <CartBar cart={cart} total={total} onCheckout={() => setCheckout(true)} />
+      <CheckoutSheet open={checkout} onOpenChange={setCheckout} cart={cart} onRemove={remove} onPaid={() => { setCart([]); reload(); }} />
     </>
   );
 }

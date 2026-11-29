@@ -21,8 +21,8 @@ const STATES: Record<ScanResult['state'], { title: string; cls: string; icon: Re
   wrongCafeteria: { title: 'این رزرو متعلق به سلف دیگری است', cls: 'border-[hsl(var(--warning))] bg-[hsl(var(--warning)/0.1)]', icon: <MapPinOff className="h-10 w-10 text-[hsl(var(--warning))]" /> },
   wrongDay: { title: 'این رزرو برای روز دیگری است', cls: 'border-[hsl(var(--warning))] bg-[hsl(var(--warning)/0.1)]', icon: <Clock className="h-10 w-10 text-[hsl(var(--warning))]" /> },
   expired: { title: 'رزرو منقضی شده است', cls: 'border-[hsl(var(--warning))] bg-[hsl(var(--warning)/0.1)]', icon: <Clock className="h-10 w-10 text-[hsl(var(--warning))]" /> },
-  outOfWindow: { title: 'خارج از بازه‌ی زمانی تحویل این وعده', cls: 'border-[hsl(var(--warning))] bg-[hsl(var(--warning)/0.1)]', icon: <Clock className="h-10 w-10 text-[hsl(var(--warning))]" /> },
-  afterCutoff: { title: 'مهلت تحویل غذا (ساعت ۱۴) تمام شده است', cls: 'border-destructive bg-destructive/10', icon: <Clock className="h-10 w-10 text-destructive" /> },
+  outOfWindow: { title: 'تحویل غذا از ساعت ۱۱ آغاز می‌شود', cls: 'border-[hsl(var(--warning))] bg-[hsl(var(--warning)/0.1)]', icon: <Clock className="h-10 w-10 text-[hsl(var(--warning))]" /> },
+  afterCutoff: { title: 'مهلت تحویل (ساعت ۱۴:۳۰) تمام شده و کد باطل است', cls: 'border-destructive bg-destructive/10', icon: <Clock className="h-10 w-10 text-destructive" /> },
   network: { title: 'خطا در ارتباط با سرور', cls: 'border-destructive bg-destructive/10', icon: <WifiOff className="h-10 w-10 text-destructive" /> },
 };
 

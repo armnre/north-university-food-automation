@@ -30,6 +30,13 @@ export function tehranWallToUtc(date: string, time: string): Date {
   return new Date(guess.getTime() - tehranOffsetMinutes(guess) * 60000);
 }
 
+/** Food is handed out only between these Tehran wall-clock times on the service day; after DELIVERY_END the ticket QR is void. */
+export const DELIVERY_START = '11:00';
+export const DELIVERY_END = '14:30';
+export function deliveryWindow(date: string) {
+  return { opens: tehranWallToUtc(date, DELIVERY_START), closes: tehranWallToUtc(date, DELIVERY_END) };
+}
+
 export function addDays(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y!, m! - 1, d! + days)).toISOString().slice(0, 10);

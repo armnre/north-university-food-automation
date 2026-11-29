@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { addDays, tehranDate } from '@food/shared';
+import { addDays, deliveryWindow, tehranDate } from '@food/shared';
 import type { Db } from '../db/client.js';
 import { currentCustomer, iso, MEAL_TYPE, n, toDate } from '../lib/customer.js';
 import { randomToken } from '../lib/crypto.js';
@@ -76,14 +76,18 @@ export function meRoutes(app: FastifyInstance, db: Db) {
       JOIN foods f ON f.id = o.food_id JOIN cafeterias cf ON cf.id = o.cafeteria_id
       WHERE r.account_id = ${c.accountId} AND r.status <> 'Rejected' ORDER BY o.service_date DESC, ms.sort_order DESC LIMIT 300`);
     const now = Date.now();
-    const enabled = bool(s, 'student_cancellation_enabled');
+    // Reservations are final: no cancellation and no refund.
+    const enabled = false;
+    const today = tehranDate();
     const cutoff = num(s, 'cancel_cutoff_hours');
     return {
       today: tehranDate(),
       cancellationEnabled: enabled,
       reservations: r.rows.map((x) => {
         const deadline = cancelDeadlineOf({ cancel_deadline: x.cancel_deadline as Date | null, meal_starts_at: x.meal_starts_at as Date }, cutoff);
-        const active = x.status === 'Reserved';
+        const sd = String(x.service_date);
+        const voided = sd < today || (sd === today && now >= deliveryWindow(sd).closes.getTime());
+        const active = x.status === 'Reserved' && !voided;
         return {
           id: x.id,
           code: String(x.code).replace(/^R-/, ''),
@@ -97,6 +101,7 @@ export function meRoutes(app: FastifyInstance, db: Db) {
           deliveredAt: iso(x.delivered_at as Date),
           cancelDeadline: deadline.toISOString(),
           canCancel: enabled && active && deadline.getTime() > now,
+          qrVoided: x.status === 'Reserved' && voided,
           qrToken: active ? x.qr_token : null,
         };
       }),
@@ -107,7 +112,7 @@ export function meRoutes(app: FastifyInstance, db: Db) {
     const c = await currentCustomer(db, req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const s = await getSettings(db);
-    if (!bool(s, 'student_cancellation_enabled')) fail('FORBIDDEN', 'لغو رزرو توسط دانشجو در حال حاضر غیرفعال است.');
+    fail('FORBIDDEN', 'لغو رزرو و بازگشت وجه امکان‌پذیر نیست.');
     return db.transaction(async (tx) => {
       const r = await tx.execute<{ cancel_deadline: Date | null; meal_starts_at: Date; status: string }>(sql`
         SELECT o.cancel_deadline, o.meal_starts_at, r.status FROM reservations r JOIN meal_offerings o ON o.id = r.offering_id
@@ -128,7 +133,9 @@ export function meRoutes(app: FastifyInstance, db: Db) {
     const c = await currentCustomer(db, req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const r = await db.execute<{ qr_token: string }>(
-      sql`UPDATE reservations SET qr_token = ${randomToken(24)}, updated_at = now() WHERE id = ${id} AND account_id = ${c.accountId} AND status = 'Reserved' RETURNING qr_token`,
+      sql`UPDATE reservations SET qr_token = ${randomToken(24)}, updated_at = now() WHERE id = ${id} AND account_id = ${c.accountId} AND status = 'Reserved'
+        AND offering_id IN (SELECT o.id FROM meal_offerings o WHERE o.service_date > ${tehranDate()} OR (o.service_date = ${tehranDate()} AND now() < ${deliveryWindow(tehranDate()).closes}))
+        RETURNING qr_token`,
     );
     if (!r.rows[0]) fail('NOT_FOUND', 'رزرو فعال پیدا نشد.');
     await audit(db, { actor: c.actor, action: 'reservation.reissue-qr', entityType: 'Reservation', entityId: id });

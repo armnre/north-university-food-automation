@@ -291,6 +291,7 @@ export function offeringRoutes(app: FastifyInstance, db: Db) {
   app.post('/api/v1/reservations/:id/cancel', { config: { access: 'reservationsAdminCancel' } }, async (req) => {
     const p = requirePrincipal(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    fail('FORBIDDEN', 'لغو رزرو و بازگشت وجه امکان‌پذیر نیست.');
     const b = z.object({ reason: z.string().trim().min(3).max(300) }).parse(req.body);
     return db.transaction(async (tx) => {
       const out = await cancelReservationInTx(tx, id, p.actor, `لغو اداری: ${b.reason}`);

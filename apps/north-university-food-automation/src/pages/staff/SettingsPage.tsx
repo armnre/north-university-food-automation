@@ -16,16 +16,11 @@ type Slot = { code: 'breakfast' | 'lunch' | 'dinner'; title: string; startTime: 
 type Data = { values: Values; mealSlots: Slot[] };
 
 const TOGGLES: [string, string, string][] = [
-  ['student_cancellation_enabled', 'لغو رزرو توسط دانشجو', 'اگر خاموش باشد فقط کارکنان می‌توانند رزرو را لغو کنند.'],
   ['online_payment_enabled', 'پرداخت اینترنتی (سامان کیش)', 'خاموش: رزرو جدید ممکن نیست (رزرو فقط با پرداخت اینترنتی انجام می‌شود).'],
-  ['noshow_refund', 'بازپرداخت عدم مراجعه', 'رزرو تحویل‌نشده پس از پایان وعده بازپرداخت شود.'],
 ];
 const NUMBERS: [string, string, string][] = [
   ['reserve_hours_before_meal', 'مهلت پیش‌فرض رزرو (ساعت پیش از وعده)', 'پیش‌فرض ۴۸ ساعت'],
-  ['cancel_cutoff_hours', 'مهلت لغو (ساعت پیش از وعده)', '۰ تا ۱۶۸'],
   ['noshow_grace_minutes', 'مهلت عدم مراجعه (دقیقه پس از وعده)', '۰ تا ۲۴۰'],
-  ['scan_window_before_minutes', 'اسکن از چند دقیقه قبل از وعده', '۰ تا ۲۴۰'],
-  ['scan_window_after_minutes', 'اسکن تا چند دقیقه پس از وعده', '۰ تا ۲۴۰'],
   ['reminderHoursBeforeMeal', 'یادآوری (ساعت پیش از وعده)', '۰ تا ۴۸'],
   ['min_gateway_payable_rial', 'حداقل مبلغ پرداخت اینترنتی (ریال)', 'حداقل ۱۰٬۰۰۰'],
   ['max_manual_adjust_rial', 'سقف تعدیل دستی (ریال)', 'هر عملیات شارژ/برداشت دستی'],

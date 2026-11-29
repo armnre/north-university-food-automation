@@ -63,6 +63,7 @@ export default function MyReservations() {
                   <span className="flex items-center gap-2"><span className="truncate font-bold">{r.foodName}</span><Pill tone={RES_STATUS[r.status]?.tone ?? 'muted'}>{RES_STATUS[r.status]?.label ?? r.status}</Pill></span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">{MEALS[r.mealType]} · {faDate(r.serviceDate)}</span>
                   <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="h-3 w-3" />{r.cafeteriaName} · <span className="num">{rial(r.priceAtBooking)}</span></span>
+                  {r.status === 'Reserved' && !r.qrToken && <span className="mt-0.5 block text-xs text-destructive">کد تحویل باطل شد (مهلت تحویل ساعت ۱۴:۳۰ به پایان رسید)</span>}
                   {r.deliveredAt && <span className="mt-0.5 block text-xs text-[hsl(var(--success))]">تحویل: {faDateTime(r.deliveredAt)}</span>}
                 </span>
                 {active && <span className="flex flex-col items-center justify-center gap-1 px-3 text-primary"><Ticket className="h-5 w-5" /><span className="text-[10px] font-bold">بلیط</span><ChevronLeft className="h-3.5 w-3.5" /></span>}

@@ -1,4 +1,6 @@
 const fa = new Intl.NumberFormat('fa-IR');
+/** "14:30" → "۱۴:۳۰" */
+export const faTime = (t?: string) => (t ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]!);
 export const faNum = (n: number | string | null | undefined) => (n == null || n === '' ? '—' : fa.format(Number(n)));
 /** All amounts are stored and transmitted as integer Rial. UI always labels the unit explicitly. */
 export const rial = (n: number) => `${fa.format(n)} ریال`;

@@ -719,8 +719,10 @@ export function adminRoutes(app: FastifyInstance, db: Db) {
       support_text: s.support_text,
       help_text: s.help_text,
       policy_text: s.policy_text,
-      student_cancellation_enabled: s.student_cancellation_enabled,
+      student_cancellation_enabled: false,
       online_payment_enabled: s.online_payment_enabled,
+      delivery_start_time: s.delivery_start_time,
+      delivery_end_time: s.delivery_end_time,
     };
     return {
       values: isStaff ? s : pub,
@@ -733,6 +735,8 @@ export function adminRoutes(app: FastifyInstance, db: Db) {
   const zBool = z.preprocess((v) => (v === 'true' || v === 1 || v === '1' ? true : v === 'false' || v === 0 || v === '0' ? false : v), z.boolean());
   const zInt = (min: number, max: number) => z.preprocess((v) => (typeof v === 'string' ? Number(latinDigits(v).replace(/[,٬\s]/g, '')) : v), z.number().int().min(min).max(max));
   const zText = (max: number) => z.preprocess((v) => (v == null ? '' : String(v)), z.string().max(max));
+  // DB returns "12:00:00"; time inputs send "12:00".
+  const hhmm = z.preprocess((v) => (typeof v === 'string' ? latinDigits(v).slice(0, 5) : v), z.string().regex(/^[0-2]\d:[0-5]\d$/));
   const settingsSchema = z
     .object({
       student_cancellation_enabled: zBool,
@@ -749,11 +753,11 @@ export function adminRoutes(app: FastifyInstance, db: Db) {
       support_text: zText(3000),
       help_text: zText(3000),
       policy_text: zText(5000),
+      delivery_start_time: hhmm,
+      delivery_end_time: hhmm,
     })
     .partial();
 
-  // DB returns "12:00:00"; time inputs send "12:00".
-  const hhmm = z.preprocess((v) => (typeof v === 'string' ? latinDigits(v).slice(0, 5) : v), z.string().regex(/^[0-2]\d:[0-5]\d$/));
   app.put('/api/v1/settings', { config: { access: 'settingsWrite' } }, async (req) => {
     const p = requirePrincipal(req);
     const b = z
@@ -772,6 +776,12 @@ export function adminRoutes(app: FastifyInstance, db: Db) {
       .parse(req.body);
     return db.transaction(async (tx) => {
       const before = await getSettings(tx);
+      // Reservations are final: cancellation/refund settings can never be switched back on.
+      if (b.values.student_cancellation_enabled) b.values.student_cancellation_enabled = false;
+      if (b.values.noshow_refund) b.values.noshow_refund = false;
+      const ds = b.values.delivery_start_time ?? String(before.delivery_start_time ?? '11:00').slice(0, 5);
+      const de = b.values.delivery_end_time ?? String(before.delivery_end_time ?? '14:30').slice(0, 5);
+      if (ds >= de) fail('BAD_REQUEST', 'ساعت شروع تحویل غذا باید قبل از ساعت پایان آن باشد.');
       for (const [key, value] of Object.entries(b.values)) {
         if (!(key in DEFAULT_SETTINGS)) continue;
         await tx.execute(

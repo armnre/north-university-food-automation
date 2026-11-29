@@ -40,6 +40,7 @@ export default function SettingsPage() {
   const save = async () => {
     if (!v) return;
     if (slots.some((s) => s.startTime >= s.endTime)) return toast.error('ساعت شروع هر وعده باید قبل از پایان آن باشد.');
+    if (String(v.delivery_start_time ?? '11:00').slice(0, 5) >= String(v.delivery_end_time ?? '14:30').slice(0, 5)) return toast.error('ساعت شروع تحویل غذا باید قبل از پایان آن باشد.');
     setBusy(true);
     try { await settingsManage({ values: v, mealSlots: slots.map(({ code, startTime, endTime }) => ({ code, startTime, endTime })) }); toast.success('تنظیمات ذخیره شد.'); reload(); }
     catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
@@ -60,6 +61,14 @@ export default function SettingsPage() {
               </label>
             ))}
           </div>
+        </Section>
+        <Section title="ساعت تحویل غذا (بارکد)">
+          <p className="mb-3 text-xs text-muted-foreground">بارکد هر رزرو فقط در روز وعده و در این بازه برای تحویل معتبر است و پس از ساعت پایان باطل می‌شود. پیش‌فرض: ۱۱:۰۰ تا ۱۴:۳۰.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5"><Label htmlFor="delivery_start_time">شروع تحویل</Label><Input id="delivery_start_time" type="time" dir="ltr" value={String(v.delivery_start_time ?? '11:00').slice(0, 5)} onChange={(e) => set('delivery_start_time', e.target.value)} /></div>
+            <div className="space-y-1.5"><Label htmlFor="delivery_end_time">پایان تحویل و ابطال بارکد</Label><Input id="delivery_end_time" type="time" dir="ltr" value={String(v.delivery_end_time ?? '14:30').slice(0, 5)} onChange={(e) => set('delivery_end_time', e.target.value)} /></div>
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">لغو رزرو و بازگشت وجه غذای رزرو شده در سامانه غیرفعال است.</p>
         </Section>
         <Section title="ساعت وعده‌ها">
           <div className="space-y-3">

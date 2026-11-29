@@ -3,7 +3,7 @@ export type MyReservation = {
   id: string; code: string; status: string; priceAtBooking: number; createdAt: string; serviceDate: string; mealType: string;
   foodName: string; cafeteriaName: string; deliveredAt: string | null; cancelDeadline: string | null; canCancel: boolean; qrToken: string | null;
 };
-export type MyReservations = { today: string; reservations: MyReservation[] };
+export type MyReservations = { today: string; deliveryStart?: string; deliveryEnd?: string; reservations: MyReservation[] };
 export type WalletTx = { id: string; trackingCode: string; type: string; amountRial: number; reason: string; createdAt: string; runningBalance: number };
 export type Wallet = { balanceRial: number; transactions: WalletTx[] };
 export type MenuOffering = {

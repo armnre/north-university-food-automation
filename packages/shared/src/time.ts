@@ -33,8 +33,8 @@ export function tehranWallToUtc(date: string, time: string): Date {
 /** Food is handed out only between these Tehran wall-clock times on the service day; after DELIVERY_END the ticket QR is void. */
 export const DELIVERY_START = '11:00';
 export const DELIVERY_END = '14:30';
-export function deliveryWindow(date: string) {
-  return { opens: tehranWallToUtc(date, DELIVERY_START), closes: tehranWallToUtc(date, DELIVERY_END) };
+export function deliveryWindow(date: string, start: string = DELIVERY_START, end: string = DELIVERY_END) {
+  return { opens: tehranWallToUtc(date, start), closes: tehranWallToUtc(date, end) };
 }
 
 export function addDays(date: string, days: number): string {

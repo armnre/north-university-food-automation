@@ -97,7 +97,7 @@ describe('reservation engine', () => {
 });
 
 describe('cancellation & sold-out', () => {
-  it('student cancel is forbidden by default, works when enabled, refunds and frees capacity', async () => {
+  it('reservations are final: customer and admin cancel are always forbidden, settings cannot re-enable it', async () => {
     const s = await makeStudent(t.db);
     await credit(t.db, s.account.id, 100_000n);
     const off = await makeOffering(t.db, { student: 40_000, days: 3 });
@@ -106,17 +106,24 @@ describe('cancellation & sold-out', () => {
     expect((await c.req('POST', `/api/v1/me/reservations/${r.reservationId}/cancel`)).status).toBe(403);
     await t.db.execute(sql`UPDATE system_settings SET value='true'::jsonb WHERE key='student_cancellation_enabled'`);
     try {
-      const ok = await c.req('POST', `/api/v1/me/reservations/${r.reservationId}/cancel`);
-      expect(ok.body).toMatchObject({ ok: true, refundRial: 40_000 });
-      expect((await c.req('POST', `/api/v1/me/reservations/${r.reservationId}/cancel`)).body.replay).toBe(true);
-      expect((await c.req('GET', '/api/v1/me/wallet')).body.balanceRial).toBe(100_000);
-      // another customer cannot cancel someone else's reservation (IDOR)
-      const other = await makeStudent(t.db);
-      const oc = await login(other.sn, other.nid, '10.21.0.2');
-      expect((await oc.req('POST', `/api/v1/me/reservations/${r.reservationId}/cancel`)).status).toBe(404);
+      expect((await c.req('POST', `/api/v1/me/reservations/${r.reservationId}/cancel`)).status).toBe(403);
+      const list = await c.req('GET', '/api/v1/me/reservations');
+      expect(list.body.cancellationEnabled).toBe(false);
+      expect(list.body.reservations[0].canCancel).toBe(false);
     } finally {
       await t.db.execute(sql`UPDATE system_settings SET value='false'::jsonb WHERE key='student_cancellation_enabled'`);
     }
+    const sa = await makeStaff(t.db, 'SuperAdmin');
+    const ac = new Client(t.app, '10.21.0.9');
+    await ac.req('POST', '/api/v1/auth/staff/login', { username: sa.username, password: STAFF_PASSWORD });
+    expect((await ac.req('POST', `/api/v1/reservations/${r.reservationId}/cancel`, { reason: 'تست لغو' })).status).toBe(403);
+    await ac.req('PUT', '/api/v1/settings', { values: { student_cancellation_enabled: true, noshow_refund: true } });
+    const st = await ac.req('GET', '/api/v1/settings');
+    expect(st.body.values.student_cancellation_enabled).toBe(false);
+    expect(st.body.values.noshow_refund).toBe(false);
+    const row = (await t.db.execute<{ status: string }>(sql`SELECT status FROM reservations WHERE id=${r.reservationId}`)).rows[0]!;
+    expect(row.status).toBe('Reserved');
+    expect((await c.req('GET', '/api/v1/me/wallet')).body.balanceRial).toBe(60_000);
     await ledgerInvariants();
   });
 
@@ -138,7 +145,14 @@ describe('cancellation & sold-out', () => {
   });
 });
 
+const setWindow = (start: string, end: string) =>
+  t.db.execute(sql`INSERT INTO system_settings (key, value, updated_by) VALUES ('delivery_start_time', ${JSON.stringify(start)}::jsonb, 't'), ('delivery_end_time', ${JSON.stringify(end)}::jsonb, 't')
+    ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`);
+
 describe('delivery', () => {
+  beforeAll(async () => {
+    await setWindow('00:00', '23:59');
+  });
   async function ticket(cafeteriaId?: string) {
     const s = await makeStudent(t.db);
     await credit(t.db, s.account.id, 10_000n);
@@ -205,6 +219,50 @@ describe('delivery', () => {
     expect(s2.body.results[0].outcome).toBe('OfflineConflict');
     const again = await c.req('POST', '/api/v1/delivery/sync', { deviceId: 'device-aaaa', events: [e1] });
     expect(again.body.results[0].replay).toBe(true);
+  });
+  it('delivery window (SuperAdmin-editable): before start → outOfWindow, after end → afterCutoff, QR voided and not re-issuable', async () => {
+    const caf = (await t.db.execute<{ id: string }>(sql`INSERT INTO cafeterias (name) VALUES ('سلف ساعت') RETURNING id`)).rows[0]!.id;
+    const off = await makeOffering(t.db, { student: 0, cafeteriaId: caf });
+    await t.db.execute(
+      sql`UPDATE meal_offerings SET service_date=(now() AT TIME ZONE 'Asia/Tehran')::date, reserve_deadline=now()+interval '1 min', meal_starts_at=now()+interval '2 min', meal_ends_at=now()+interval '1 hour' WHERE id=${off}`,
+    );
+    const s = await makeStudent(t.db);
+    const r = await reserve(t.db, { accountId: s.account.id, group: 'Student', actor: 't' }, off, `w-${off}`);
+    const token = (await t.db.execute<{ qr_token: string }>(sql`SELECT qr_token FROM reservations WHERE id=${r.reservationId}`)).rows[0]!.qr_token;
+    const op = await makeStaff(t.db, 'Operator', { cafeteriaId: caf });
+    const oc = new Client(t.app, '10.25.0.1');
+    await oc.req('POST', '/api/v1/auth/staff/login', { username: op.username, password: STAFF_PASSWORD });
+    const sa = await makeStaff(t.db, 'SuperAdmin');
+    const ac = new Client(t.app, '10.25.0.2');
+    await ac.req('POST', '/api/v1/auth/staff/login', { username: sa.username, password: STAFF_PASSWORD });
+    const sc = await login(s.sn, s.nid, '10.25.0.3');
+
+    // invalid window is rejected
+    expect((await ac.req('PUT', '/api/v1/settings', { values: { delivery_start_time: '15:00', delivery_end_time: '11:00' } })).status).toBe(400);
+    // an operator cannot change settings
+    expect((await oc.req('PUT', '/api/v1/settings', { values: { delivery_start_time: '00:00' } })).status).toBe(403);
+
+    // window not started yet
+    expect((await ac.req('PUT', '/api/v1/settings', { values: { delivery_start_time: '23:58', delivery_end_time: '23:59' } })).status).toBe(200);
+    expect((await ac.req('GET', '/api/v1/settings')).body.values.delivery_start_time).toBe('23:58');
+    expect((await oc.req('POST', '/api/v1/delivery/scan', { qrToken: token })).body.state).toBe('outOfWindow');
+    const before = await sc.req('GET', '/api/v1/me/reservations');
+    expect(before.body.deliveryStart).toBe('23:58');
+    expect(before.body.reservations[0].qrToken).toBeTruthy();
+
+    // window already closed: QR is void
+    await ac.req('PUT', '/api/v1/settings', { values: { delivery_start_time: '00:00', delivery_end_time: '00:01' } });
+    expect((await oc.req('POST', '/api/v1/delivery/scan', { qrToken: token })).body.state).toBe('afterCutoff');
+    const conf = await oc.req('POST', '/api/v1/delivery/confirm', { qrToken: token });
+    expect(conf.body.state).toBe('afterCutoff');
+    const after = await sc.req('GET', '/api/v1/me/reservations');
+    expect(after.body.reservations[0].qrToken).toBeNull();
+    expect(after.body.reservations[0].qrVoided).toBe(true);
+    expect((await sc.req('POST', `/api/v1/me/reservations/${r.reservationId}/reissue-qr`)).status).toBe(404);
+
+    // open window: delivered
+    await ac.req('PUT', '/api/v1/settings', { values: { delivery_start_time: '00:00', delivery_end_time: '23:59' } });
+    expect((await oc.req('POST', '/api/v1/delivery/confirm', { qrToken: token })).body.state).toBe('delivered');
   });
   void ticket;
 });

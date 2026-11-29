@@ -10,6 +10,8 @@ export const DEFAULT_SETTINGS: Record<string, unknown> = {
   noshow_refund: false,
   scan_window_before_minutes: 60,
   scan_window_after_minutes: 60,
+  delivery_start_time: '11:00',
+  delivery_end_time: '14:30',
   min_gateway_payable_rial: 10000,
   online_payment_enabled: false,
   reminderHoursBeforeMeal: 2,

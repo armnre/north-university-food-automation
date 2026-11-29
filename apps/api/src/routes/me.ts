@@ -8,7 +8,7 @@ import { randomToken } from '../lib/crypto.js';
 import { fail } from '../lib/errors.js';
 import { audit } from '../services/audit.js';
 import { cancelReservationInTx } from '../services/cancel.js';
-import { bool, getSettings, num } from '../services/settings.js';
+import { deliveryTimes, getSettings, num } from '../services/settings.js';
 
 const dateRe = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -80,13 +80,16 @@ export function meRoutes(app: FastifyInstance, db: Db) {
     const enabled = false;
     const today = tehranDate();
     const cutoff = num(s, 'cancel_cutoff_hours');
+    const dt = deliveryTimes(s);
     return {
       today: tehranDate(),
       cancellationEnabled: enabled,
+      deliveryStart: dt.start,
+      deliveryEnd: dt.end,
       reservations: r.rows.map((x) => {
         const deadline = cancelDeadlineOf({ cancel_deadline: x.cancel_deadline as Date | null, meal_starts_at: x.meal_starts_at as Date }, cutoff);
         const sd = String(x.service_date);
-        const voided = sd < today || (sd === today && now >= deliveryWindow(sd).closes.getTime());
+        const voided = sd < today || (sd === today && now >= deliveryWindow(sd, dt.start, dt.end).closes.getTime());
         const active = x.status === 'Reserved' && !voided;
         return {
           id: x.id,
@@ -132,9 +135,10 @@ export function meRoutes(app: FastifyInstance, db: Db) {
   app.post('/api/v1/me/reservations/:id/reissue-qr', self, async (req) => {
     const c = await currentCustomer(db, req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const dt = deliveryTimes(await getSettings(db));
     const r = await db.execute<{ qr_token: string }>(
       sql`UPDATE reservations SET qr_token = ${randomToken(24)}, updated_at = now() WHERE id = ${id} AND account_id = ${c.accountId} AND status = 'Reserved'
-        AND offering_id IN (SELECT o.id FROM meal_offerings o WHERE o.service_date > ${tehranDate()} OR (o.service_date = ${tehranDate()} AND now() < ${deliveryWindow(tehranDate()).closes}))
+        AND offering_id IN (SELECT o.id FROM meal_offerings o WHERE o.service_date > ${tehranDate()} OR (o.service_date = ${tehranDate()} AND now() < ${deliveryWindow(tehranDate(), dt.start, dt.end).closes}))
         RETURNING qr_token`,
     );
     if (!r.rows[0]) fail('NOT_FOUND', 'رزرو فعال پیدا نشد.');

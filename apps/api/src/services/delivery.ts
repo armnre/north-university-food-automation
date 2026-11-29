@@ -5,6 +5,7 @@ import type { Principal } from '../lib/auth.js';
 import { sha256 } from '../lib/crypto.js';
 import { toDate } from '../lib/customer.js';
 import { audit } from './audit.js';
+import { deliveryTimes, getSettings } from './settings.js';
 
 export type ScanState = 'ready' | 'delivered' | 'already' | 'cancelled' | 'invalid' | 'wrongCafeteria' | 'wrongDay' | 'expired' | 'outOfWindow' | 'afterCutoff';
 const OUTCOME: Partial<Record<ScanState, string>> = {
@@ -76,8 +77,9 @@ export async function inspect(db: Db | Tx, p: Principal, raw: string, now = new 
   else if (row.service_date < today) state = 'expired';
   else if (row.service_date > today) state = 'wrongDay';
   else {
-    // Fixed delivery window: 11:00 to 14:30 Tehran time; after 14:30 the QR is void.
-    const w = deliveryWindow(today);
+    // Delivery window (default 11:00–14:30 Tehran, editable by SuperAdmin); after it closes the QR is void.
+    const t = deliveryTimes(await getSettings(db));
+    const w = deliveryWindow(today, t.start, t.end);
     if (now.getTime() < w.opens.getTime()) state = 'outOfWindow';
     else if (now.getTime() >= w.closes.getTime()) state = 'afterCutoff';
   }

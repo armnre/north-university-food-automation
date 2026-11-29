@@ -7,7 +7,7 @@ import { cn } from '@project/components/lib/utils';
 import { EmptyState, ErrorState, LoadingBlock, PageHeader, Pill } from '../../components/ui-kit';
 import TicketActions from '../../components/TicketActions';
 import QrDialog, { type QrTarget } from '../../components/QrDialog';
-import { MEALS, RES_STATUS, faDate, faDateTime, rial, showCode, tehranToday } from '../../lib/format';
+import { MEALS, RES_STATUS, faDate, faDateTime, faTime, rial, showCode, tehranToday } from '../../lib/format';
 import { useLoad } from '../../lib/useLoad';
 import type { MyReservations as Data, MyReservation } from '../../lib/types';
 
@@ -18,6 +18,7 @@ export default function MyReservations() {
   const [tab, setTab] = useState<'upcoming' | 'past'>('upcoming');
   const [qr, setQr] = useState<QrTarget | null>(null);
   const today = tehranToday();
+  const win = { start: data?.deliveryStart ?? '11:00', end: data?.deliveryEnd ?? '14:30' };
   const all = data?.reservations ?? [];
   const rows = all.filter((r) => (tab === 'upcoming' ? r.status === 'Reserved' : r.status !== 'Reserved'))
     .sort((a, b) => (tab === 'upcoming' ? 1 : -1) * a.serviceDate.localeCompare(b.serviceDate));
@@ -63,11 +64,11 @@ export default function MyReservations() {
                   <span className="flex items-center gap-2"><span className="truncate font-bold">{r.foodName}</span><Pill tone={RES_STATUS[r.status]?.tone ?? 'muted'}>{RES_STATUS[r.status]?.label ?? r.status}</Pill></span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">{MEALS[r.mealType]} · {faDate(r.serviceDate)}</span>
                   <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="h-3 w-3" />{r.cafeteriaName} · <span className="num">{rial(r.priceAtBooking)}</span></span>
-                  {r.status === 'Reserved' && !r.qrToken && <span className="mt-0.5 block text-xs text-destructive">کد تحویل باطل شد (مهلت تحویل ساعت ۱۴:۳۰ به پایان رسید)</span>}
+                  {r.status === 'Reserved' && !r.qrToken && <span className="mt-0.5 block text-xs text-destructive">کد تحویل باطل شد (مهلت تحویل ساعت {faTime(win.end)} به پایان رسید)</span>}
                   {r.deliveredAt && <span className="mt-0.5 block text-xs text-[hsl(var(--success))]">تحویل: {faDateTime(r.deliveredAt)}</span>}
                 </span>
                 {active && <span className="flex flex-col items-center justify-center gap-1 px-3 text-primary"><Ticket className="h-5 w-5" /><span className="text-[10px] font-bold">بلیط</span><ChevronLeft className="h-3.5 w-3.5" /></span>}
-              </button>{active && <TicketActions r={r} onDone={reload} />}</div>
+              </button>{active && <TicketActions r={r} win={win} onDone={reload} />}</div>
             );
           })}
         </div>
